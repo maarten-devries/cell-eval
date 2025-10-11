@@ -70,6 +70,7 @@ class MetricsEvaluator:
         allow_discrete: bool = False,
         prefix: str | None = None,
         pdex_kwargs: dict[str, Any] | None = None,
+        skip_de: bool = False,
     ):
         # Enable a global string cache for categorical columns
         pl.enable_string_cache()
@@ -88,17 +89,20 @@ class MetricsEvaluator:
             allow_discrete=allow_discrete,
         )
 
-        self.de_comparison = _build_de_comparison(
-            anndata_pair=self.anndata_pair,
-            de_pred=de_pred,
-            de_real=de_real,
-            de_method=de_method,
-            num_threads=num_threads if num_threads != -1 else mp.cpu_count(),
-            batch_size=batch_size,
-            outdir=outdir,
-            prefix=prefix,
-            pdex_kwargs=pdex_kwargs or {},
-        )
+        if skip_de:
+            self.de_comparison = None
+        else:
+            self.de_comparison = _build_de_comparison(
+                anndata_pair=self.anndata_pair,
+                de_pred=de_pred,
+                de_real=de_real,
+                de_method=de_method,
+                num_threads=num_threads if num_threads != -1 else mp.cpu_count(),
+                batch_size=batch_size,
+                outdir=outdir,
+                prefix=prefix,
+                pdex_kwargs=pdex_kwargs or {},
+            )
 
         self.outdir = outdir
         self.prefix = prefix
@@ -125,6 +129,14 @@ class MetricsEvaluator:
         agg_results = pipeline.get_agg_results()
 
         if write_csv:
+            if self.prefix is not None:
+                self.prefix = self.prefix.replace(
+                    "/", "-"
+                )  # some prefixes (e.g. HepG2/C3A) may have slashes in them
+            if basename is not None:
+                basename = basename.replace(
+                    "/", "-"
+                )  # some basenames (e.g. HepG2/C3A_results.csv) may have slashes in them
             outpath = os.path.join(
                 self.outdir,
                 f"{self.prefix}_{basename}" if self.prefix else basename,
@@ -298,6 +310,10 @@ def _load_or_build_de(
             **pdex_kwargs,
         )
         if outdir is not None:
+            if prefix is not None:
+                prefix = prefix.replace(
+                    "/", "-"
+                )  # some prefixes (e.g. HepG2/C3A) may have slashes in them
             pathname = f"{mode}_de.csv" if not prefix else f"{prefix}_{mode}_de.csv"
             logger.info(f"Writing {mode} DE results to: {pathname}")
             frame.write_csv(os.path.join(outdir, pathname))
